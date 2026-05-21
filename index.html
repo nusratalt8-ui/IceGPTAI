@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IceGPT Ultra</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:"Inter",sans-serif;
+}
+
+body{
+    height:100vh;
+    display:flex;
+    background: radial-gradient(circle at top,#0b0f19,#05070d);
+    color:white;
+    overflow:hidden;
+}
+
+/* SIDEBAR */
+.sidebar{
+    width:280px;
+    background:rgba(255,255,255,0.03);
+    border-right:1px solid rgba(255,255,255,0.08);
+    padding:12px;
+    display:flex;
+    flex-direction:column;
+    backdrop-filter: blur(12px);
+}
+
+.logo{
+    font-size:20px;
+    font-weight:700;
+    margin-bottom:10px;
+}
+
+.btn{
+    padding:10px;
+    border:none;
+    border-radius:10px;
+    cursor:pointer;
+    font-weight:600;
+    margin-bottom:8px;
+}
+
+.new{
+    background:#2563eb;
+    color:white;
+}
+
+.premium{
+    background:linear-gradient(135deg,#a855f7,#6366f1);
+    color:white;
+}
+
+.mode{
+    background:#10b981;
+    color:white;
+}
+
+/* CHAT LIST */
+.chat-item{
+    padding:10px;
+    margin-bottom:6px;
+    border-radius:8px;
+    background:rgba(255,255,255,0.05);
+    cursor:pointer;
+    font-size:13px;
+}
+
+.chat-item.active{
+    background:#2563eb;
+}
+
+/* MAIN */
+.main{
+    flex:1;
+    display:flex;
+    flex-direction:column;
+}
+
+.chat{
+    flex:1;
+    padding:20px;
+    overflow-y:auto;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+}
+
+.msg{
+    max-width:700px;
+    padding:12px;
+    border-radius:12px;
+    animation:pop .2s ease;
+    white-space:pre-wrap;
+}
+
+@keyframes pop{
+    from{transform:scale(0.95);opacity:0}
+    to{transform:scale(1);opacity:1}
+}
+
+.user{align-self:flex-end;background:#2563eb}
+.bot{align-self:flex-start;background:rgba(255,255,255,0.06)}
+
+img{
+    max-width:100%;
+    border-radius:10px;
+}
+
+/* INPUT */
+.input{
+    display:flex;
+    gap:10px;
+    padding:12px;
+    background:rgba(255,255,255,0.03);
+}
+
+textarea{
+    flex:1;
+    border:none;
+    outline:none;
+    padding:10px;
+    border-radius:10px;
+    resize:none;
+    background:rgba(255,255,255,0.05);
+    color:white;
+}
+
+.send{
+    width:90px;
+    background:#2563eb;
+    border:none;
+    border-radius:10px;
+    color:white;
+    cursor:pointer;
+}
+
+/* MODAL */
+.modal{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.6);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+}
+
+.hidden{display:none}
+
+.box{
+    width:340px;
+    background:#111827;
+    border-radius:15px;
+    padding:20px;
+    text-align:center;
+}
+
+.plan{
+    margin:10px 0;
+    padding:10px;
+    background:rgba(255,255,255,0.05);
+    border-radius:10px;
+}
+
+.plan button{
+    width:100%;
+    margin-top:6px;
+    padding:8px;
+    border:none;
+    border-radius:8px;
+    background:#2563eb;
+    color:white;
+}
+
+.close{
+    margin-top:10px;
+    width:100%;
+    padding:10px;
+    background:#ef4444;
+    border:none;
+    border-radius:10px;
+    color:white;
+}
+</style>
+</head>
+
+<body>
+
+<div class="sidebar">
+    <div class="logo">❄️ IceGPT Ultra</div>
+
+    <button class="btn new" onclick="newChat()">+ New Chat</button>
+    <button class="btn premium" onclick="openPremium()">💎 Premium</button>
+    <button class="btn mode" onclick="toggleMode()" id="modeBtn">🧠 Chat</button>
+
+    <div id="list"></div>
+</div>
+
+<div class="main">
+    <div class="chat" id="chat"></div>
+
+    <div class="input">
+        <textarea id="input" placeholder="Message IceGPT..."></textarea>
+        <button class="send" onclick="send()">Send</button>
+    </div>
+</div>
+
+<!-- PREMIUM -->
+<div id="modal" class="modal hidden">
+    <div class="box">
+        <h2>💎 Plans</h2>
+
+        <div class="plan">
+            <b>Premium</b><br>
+            $5/week - $60/year
+            <button onclick="buy('Premium')">Purchase</button>
+        </div>
+
+        <div class="plan">
+            <b>Prestige</b><br>
+            $10/week - $120/year
+            <button onclick="buy('Prestige')">Purchase</button>
+        </div>
+
+        <button class="close" onclick="closePremium()">Close</button>
+
+        <p id="pay"></p>
+    </div>
+</div>
+
+<script>
+const API_KEY = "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";
+
+let chats = JSON.parse(localStorage.getItem("ice_ultra")) || [];
+let current = null;
+let mode = "chat";
+
+const chatBox = document.getElementById("chat");
+const list = document.getElementById("list");
+const input = document.getElementById("input");
+
+/* ENTER SEND */
+input.addEventListener("keydown",(e)=>{
+    if(e.key==="Enter" && !e.shiftKey){
+        e.preventDefault();
+        send();
+    }
+});
+
+if(chats.length===0) newChat();
+else load(chats[0].id);
+
+function save(){
+    localStorage.setItem("ice_ultra",JSON.stringify(chats));
+}
+
+function newChat(){
+    const c = {
+        id:Date.now(),
+        messages:[{role:"assistant",content:"Hey 👋 IceGPT Ultra ready"}]
+    };
+    chats.unshift(c);
+    save();
+    load(c.id);
+}
+
+function load(id){
+    current = chats.find(c=>c.id===id);
+    render();
+}
+
+function render(){
+    chatBox.innerHTML="";
+    list.innerHTML="";
+
+    current.messages.forEach(m=>{
+        const d=document.createElement("div");
+        d.className="msg "+(m.role==="user"?"user":"bot");
+
+        if(m.type==="image"){
+            d.innerHTML=`<img src="${m.content}">`;
+        }else{
+            d.innerText=m.content;
+        }
+
+        chatBox.appendChild(d);
+    });
+
+    chatBox.scrollTop = chatBox.scrollHeight;
+
+    chats.forEach(c=>{
+        const d=document.createElement("div");
+        d.className="chat-item "+(c.id===current.id?"active":"");
+        d.innerText=c.messages[1]?.content?.slice(0,20)||"New Chat";
+        d.onclick=()=>load(c.id);
+        list.appendChild(d);
+    });
+}
+
+/* MODE */
+function toggleMode(){
+    mode = mode==="chat"?"image":"chat";
+    document.getElementById("modeBtn").innerText =
+        mode==="chat"?"🧠 Chat":"🖼️ Image";
+}
+
+/* SEND */
+async function send(){
+    const text=input.value.trim();
+    if(!text) return;
+
+    input.value="";
+    current.messages.push({role:"user",content:text});
+    render();
+
+    /* IMAGE MODE */
+    if(mode==="image"){
+        const url="https://image.pollinations.ai/prompt/"+encodeURIComponent(text);
+        current.messages.push({role:"assistant",type:"image",content:url});
+        save();
+        render();
+        return;
+    }
+
+    try{
+        const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+            method:"POST",
+            headers:{
+                "Content-Type":"application/json",
+                "Authorization":"Bearer "+API_KEY
+            },
+            body:JSON.stringify({
+                model:"llama-3.3-70b-versatile",
+                messages:current.messages
+            })
+        });
+
+        const data=await res.json();
+        const reply=data.choices[0].message.content;
+
+        current.messages.push({role:"assistant",content:reply});
+        save();
+        render();
+
+    }catch(e){
+        current.messages.push({role:"assistant",content:"AI error 😭"});
+        render();
+    }
+}
+
+/* PREMIUM */
+function openPremium(){
+    document.getElementById("modal").classList.remove("hidden");
+}
+
+function closePremium(){
+    document.getElementById("modal").classList.add("hidden");
+    document.getElementById("pay").innerHTML="";
+}
+
+function buy(type){
+    document.getElementById("pay").innerHTML=
+    `${type} selected<br><br>
+    Pay via email:<br>
+    <b>ironbqt@gmail.com</b><br>
+    (manual activation)`;
+}
+</script>
+
+</body>
+</html>
